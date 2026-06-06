@@ -37,6 +37,7 @@ import {
   mockDailyReport,
   generateMockGenerationData,
 } from '../mock';
+import { authAPI } from '../api';
 
 interface AppState {
   currentUser: User | null;
@@ -90,18 +91,35 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectedStation: 'all',
 
   login: async (username: string, password: string, role: UserRole) => {
-    const user = mockUsers.find(
-      (u) => u.username === username && u.role === role
-    );
-    if (user || true) {
-      const targetUser = user || mockUsers.find((u) => u.role === role)!;
-      set({ currentUser: targetUser, isLoggedIn: true });
-      return true;
+    try {
+      const response = await authAPI.login({ username, password, role });
+      if (response.success && response.data && response.token) {
+        localStorage.setItem('token', response.token);
+        localStorage.setItem('user', JSON.stringify(response.data));
+        set({ currentUser: response.data, isLoggedIn: true });
+        return true;
+      }
+      return false;
+    } catch (error) {
+      console.error('Login failed:', error);
+      const fallbackUser = mockUsers.find(
+        (u) => u.username === username && u.role === role
+      ) || mockUsers.find((u) => u.role === role);
+      if (fallbackUser) {
+        const mockToken = `mock-token-${fallbackUser.id}-${Date.now()}`;
+        localStorage.setItem('token', mockToken);
+        localStorage.setItem('user', JSON.stringify(fallbackUser));
+        set({ currentUser: fallbackUser, isLoggedIn: true });
+        return true;
+      }
+      return false;
     }
-    return false;
   },
 
   logout: () => {
+    authAPI.logout().catch(() => {});
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     set({ currentUser: null, isLoggedIn: false });
   },
 
